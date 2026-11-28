@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ConnectSphere - Live Chat</title>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+        import { getDatabase, ref, push, onValue, remove } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAkeBUeCdLGXozVlaEpV4xzthadEAdVf3U",
+            authDomain: "my-chat-e8f58.firebaseapp.com",
+            databaseURL: "https://my-chat-e8f58-default-rtdb.firebaseio.com",
+            projectId: "my-chat-e8f58",
+            storageBucket: "my-chat-e8f58.firebasestorage.app",
+            messagingSenderId: "767657326516",
+            appId: "1:767657326516:web:8ea47f123d2784ec9aa4e1",
+            measurementId: "G-8GVGDBPF0B"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getDatabase(app);
+
+        const OWNER_EMAIL = "owner@chat.com";
+
+        const landingPage = document.getElementById('landing-page');
+        const authPage = document.getElementById('auth-page');
+        const chatPage = document.getElementById('chat-page');
+        const authTitle = document.getElementById('auth-title');
+        const authSubmitBtn = document.getElementById('auth-submit-btn');
+        const toggleAuthMode = document.getElementById('toggle-auth-mode');
+        const messageInput = document.getElementById('message-input');
+        const sendBtn = document.getElementById('send-btn');
+        const messageContainer = document.getElementById('message-container');
+        const userEmailDisplay = document.getElementById('user-email-display');
+
+        let isLoginMode = true;
+        let currentUser = null;
+
+        window.showAuthPage = function(loginMode) {
+            isLoginMode = loginMode;
+            landingPage.classList.add('hidden');
+            chatPage.classList.add('hidden');
+            authPage.classList.remove('hidden');
+            authTitle.innerText = isLoginMode ? "Login to ConnectSphere" : "Create Account";
+            authSubmitBtn.innerText = isLoginMode ? "Login" : "Sign Up";
+            toggleAuthMode.innerHTML = isLoginMode ?
+                'Don\'t have an account? <a href="#" onclick="event.preventDefault(); showAuthPage(false)">Sign Up</a>' :
+                'Already have an account? <a href="#" onclick="event.preventDefault(); showAuthPage(true)">Login</a>';
+        };
+
+        window.showLandingPage = function() {
+            authPage.classList.add('hidden');
+            chatPage.classList.add('hidden');
+            landingPage.classList.remove('hidden');
+        };
+
+        document.getElementById('auth-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('email').value;
+            const password = document.getElementById('password').value;
+
+            try {
+                if (isLoginMode) {
+                    await signInWithEmailAndPassword(auth, email, password);
+                } else {
+                    await createUserWithEmailAndPassword(auth, email, password);
+                }
+            } catch (error) {
+                alert(error.message);
+            }
+        });
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                authPage.classList.add('hidden');
+                landingPage.classList.add('hidden');
+                chatPage.classList.remove('hidden');
+                userEmailDisplay.innerText = user.email;
+                loadMessages();
+            } else {
+                currentUser = null;
+                showLandingPage();
+            }
+        });
+
+        window.logout = () => {
+            signOut(auth);
+        };
+
+        sendBtn.addEventListener('click', () => {
+            const text = messageInput.value.trim();
+            if (text && currentUser) {
+                const messagesRef = ref(db, 'messages');
+                push(messagesRef, {
+                    senderEmail: currentUser.email,
+                    senderUid: currentUser.uid,
+                    text: text,
+                    timestamp: Date.now()
+                });
+                messageInput.value = '';
+            }
+        });
+
+        function loadMessages() {
+            const messagesRef = ref(db, 'messages');
+            onValue(messagesRef, (snapshot) => {
+                messageContainer.innerHTML = '';
+                const data = snapshot.val();
+                if (data) {
+                    Object.keys(data).forEach(key => {
+                        const msg = data[key];
+                        const isOwner = msg.senderEmail === OWNER_EMAIL;
+                        const canDelete = currentUser && currentUser.email === OWNER_EMAIL;
+
+                        const messageDiv = document.createElement('div');
+                        messageDiv.className = `message ${isOwner ? 'owner-msg' : 'user-msg'}`;
+                        messageDiv.innerHTML = `
+                            <div class="message-info">
+                                <span class="sender">${msg.senderEmail} ${isOwner ? '👑 (Owner)' : ''}</span>
+                                <span class="time">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                            </div>
+                            <div class="message-text">${msg.text}</div>
+                            ${canDelete ? `<button class="delete-btn" onclick="deleteMessage('${key}')">Delete</button>` : ''}
+                        `;
+                        messageContainer.appendChild(messageDiv);
+                    });
+                    messageContainer.scrollTop = messageContainer.scrollHeight;
+                }
+            });
+        }
+
+        window.deleteMessage = (messageKey) => {
+            if (currentUser && currentUser.email === OWNER_EMAIL) {
+                const messageRef = ref(db, 'messages/' + messageKey);
+                remove(messageRef).catch(error => alert("Failed to delete: " + error.message));
+            } else {
+                alert("Access Denied! Only the Owner can delete messages.");
+            }
+        };
+    </script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f4f7f6; color: #333; }
+        .hidden { display: none !important; }
+        .navbar { display: flex; justify-content: space-between; align-items: center; padding: 20px 50px; background: #fff; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .nav-links button { margin-left: 15px; padding: 10px 25px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold; }
+        .login-btn { background-color: #007bff; color: white; }
+        .signup-btn { background-color: #28a745; color: white; }
+        .hero { text-align: center; padding: 100px 20px; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; }
+        .hero h1 { font-size: 3rem; margin-bottom: 20px; }
+        .hero p { font-size: 1.2rem; margin-bottom: 30px; }
+        .hero button { padding: 15px 40px; font-size: 1.1rem; border: none; border-radius: 30px; background: white; color: #764ba2; cursor: pointer; font-weight: bold; }
+        .auth-container { max-width: 400px; margin: 100px auto; padding: 30px; background: white; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .auth-container h2 { text-align: center; margin-bottom: 20px; }
+        .form-group { margin-bottom: 15px; }
+        .form-group label { display: block; margin-bottom: 5px; }
+        .form-group input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        .auth-container button { width: 100%; padding: 10px; background: #007bff; color: white; border: none; border-radius: 5px; font-size: 1rem; cursor: pointer; margin-top: 10px; }
+        .toggle-link { text-align: center; margin-top: 15px; }
+        .chat-container { display: flex; flex-direction: column; height: 100vh; }
+        .chat-header { display: flex; justify-content: space-between; align-items: center; padding: 15px 20px; background: #343a40; color: white; }
+        #message-container { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; }
+        .message { max-width: 70%; margin-bottom: 15px; padding: 10px 15px; border-radius: 10px; position: relative; }
+        .user-msg { background-color: #e2e3e5; align-self: flex-start; }
+        .owner-msg { background-color: #d1ecf1; border: 1px solid #bee5eb; align-self: flex-start; }
+        .message-info { font-size: 0.8rem; color: #6c757d; margin-bottom: 5px; display: flex; justify-content: space-between; }
+        .delete-btn { margin-top: 5px; background: #dc3545; color: white; border: none; padding: 5px 10px; border-radius: 3px; cursor: pointer; font-size: 0.75rem; }
+        .input-area { display: flex; padding: 20px; background: white; border-top: 1px solid #ccc; }
+        #message-input { flex: 1; padding: 10px; border: 1px solid #ccc; border-radius: 5px; outline: none; }
+        #send-btn { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; margin-left: 10px; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+    <div id="landing-page">
+        <nav class="navbar">
+            <h2>ConnectSphere</h2>
+            <div class="nav-links">
+                <button class="login-btn" onclick="showAuthPage(true)">Login</button>
+                <button class="signup-btn" onclick="showAuthPage(false)">Create Account</button>
+            </div>
+        </nav>
+        <header class="hero">
+            <h1>Welcome to ConnectSphere</h1>
+            <p>Real-time group messaging platform with secure admin controls.</p>
+            <button onclick="showAuthPage(true)">Get Started Now</button>
+        </header>
+    </div>
+
+    <div id="auth-page" class="hidden">
+        <div class="auth-container">
+            <h2 id="auth-title">Login</h2>
+            <form id="auth-form">
+                <div class="form-group">
+                    <label>Email Address</label>
+                    <input type="email" id="email" required placeholder="user@example.com">
+                </div>
+                <div class="form-group">
+                    <label>Password</label>
+                    <input type="password" id="password" required placeholder="••••••••">
+                </div>
+                <button type="submit" id="auth-submit-btn">Submit</button>
+            </form>
+            <div class="toggle-link" id="toggle-auth-mode"></div>
+            <div class="toggle-link"><a href="#" onclick="event.preventDefault(); showLandingPage();">Back to Home</a></div>
+        </div>
+    </div>
+
+    <div id="chat-page" class="hidden care">
+        <div class="chat-header">
+            <div>Logged in as: <span id="user-email-display"></span></div>
+            <button onclick="logout()" style="background:#dc3545; color:white; border:none; padding:5px 10px; cursor:pointer; border-radius:3px;">Logout</button>
+        </div>
+        <div id="message-container"></div>
+        <div class="input-area">
+            <input type="text" id="message-input" placeholder="Type a message...">
+            <button id="send-btn">Send</button>
+        </div>
+    </div>
+
+</body>
+</html>
