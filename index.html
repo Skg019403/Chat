@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ConnectSphere - Modern Chat</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>ConnectSphere</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
         import { getAuth, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
@@ -29,12 +30,14 @@
         const authPage = document.getElementById('auth-page');
         const chatPage = document.getElementById('chat-page');
         const authTitle = document.getElementById('auth-title');
+        const authSubtitle = document.getElementById('auth-subtitle');
         const authSubmitBtn = document.getElementById('auth-submit-btn');
         const toggleAuthMode = document.getElementById('toggle-auth-mode');
         const messageInput = document.getElementById('message-input');
         const sendBtn = document.getElementById('send-btn');
         const messageContainer = document.getElementById('message-container');
         const userEmailDisplay = document.getElementById('user-email-display');
+        const userAvatar = document.getElementById('user-avatar');
 
         let isLoginMode = true;
         let currentUser = null;
@@ -45,10 +48,11 @@
             chatPage.classList.add('hidden');
             authPage.classList.remove('hidden');
             authTitle.innerText = isLoginMode ? "Welcome Back" : "Create Account";
-            authSubmitBtn.innerText = isLoginMode ? "Login" : "Sign Up";
+            authSubtitle.innerText = isLoginMode ? "Sign in to continue to ConnectSphere" : "Join the conversation in seconds";
+            authSubmitBtn.innerText = isLoginMode ? "Sign In" : "Create Account";
             toggleAuthMode.innerHTML = isLoginMode ? 
                 'Don\'t have an account? <a href="#" onclick="event.preventDefault(); showAuthPage(false)">Sign Up</a>' : 
-                'Already have an account? <a href="#" onclick="event.preventDefault(); showAuthPage(true)">Login</a>';
+                'Already have an account? <a href="#" onclick="event.preventDefault(); showAuthPage(true)">Sign In</a>';
         };
 
         window.showLandingPage = function() {
@@ -79,6 +83,7 @@
                 landingPage.classList.add('hidden');
                 chatPage.classList.remove('hidden');
                 userEmailDisplay.innerText = user.email;
+                userAvatar.innerText = user.email.charAt(0).toUpperCase();
                 loadMessages();
             } else {
                 currentUser = null;
@@ -88,7 +93,7 @@
 
         window.logout = () => { signOut(auth); };
 
-        sendBtn.addEventListener('click', () => {
+        function sendMessage() {
             const text = messageInput.value.trim();
             if (text && currentUser) {
                 const messagesRef = ref(db, 'messages');
@@ -98,7 +103,13 @@
                     timestamp: Date.now()
                 });
                 messageInput.value = '';
+                messageInput.focus();
             }
+        }
+
+        sendBtn.addEventListener('click', sendMessage);
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') sendMessage();
         });
 
         function loadMessages() {
@@ -109,26 +120,35 @@
                 if (data) {
                     Object.keys(data).forEach(key => {
                         const msg = data[key];
-                        const isOwner = msg.senderEmail === OWNER_EMAIL;
+                        const isMine = currentUser && msg.senderEmail === currentUser.email;
+                        const isOwnerMsg = msg.senderEmail === OWNER_EMAIL;
                         const canDelete = currentUser && currentUser.email === OWNER_EMAIL;
 
                         const messageDiv = document.createElement('div');
-                        messageDiv.className = `message ${isOwner ? 'owner' : 'other'}`;
+                        messageDiv.className = `message-wrapper ${isMine ? 'mine' : 'theirs'}`;
                         messageDiv.innerHTML = `
-                            <div class="msg-header">
-                                <span class="sender">${msg.senderEmail} ${isOwner ? '👑 Admin' : ''}</span>
-                            </div>
-                            <div class="msg-body">${msg.text}</div>
-                            <div class="msg-footer">
-                                <span class="time">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
-                                ${canDelete ? `<button class="delete-btn" onclick="deleteMessage('${key}')">Delete</button>` : ''}
+                            <div class="message-bubble">
+                                ${!isMine ? `<div class="sender-name">${msg.senderEmail.split('@')[0]} ${isOwnerMsg ? '<span class="admin-badge">Admin</span>' : ''}</div>` : ''}
+                                <div class="msg-text">${escapeHTML(msg.text)}</div>
+                                <div class="msg-meta">
+                                    <span class="time">${new Date(msg.timestamp).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                                    ${canDelete ? `<button class="delete-btn" onclick="deleteMessage('${key}')" title="Delete message">🗑️</button>` : ''}
+                                </div>
                             </div>
                         `;
                         messageContainer.appendChild(messageDiv);
                     });
                     messageContainer.scrollTop = messageContainer.scrollHeight;
+                } else {
+                    messageContainer.innerHTML = '<div class="empty-chat">No messages yet. Say hello! 👋</div>';
                 }
             });
+        }
+
+        function escapeHTML(str) {
+            return str.replace(/[&<>'"]/g, tag => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;'
+            }[tag]));
         }
 
         window.deleteMessage = (messageKey) => {
@@ -140,71 +160,492 @@
     </script>
     <style>
         :root {
-            --primary-color: #6366f1;
-            --primary-hover: #4f46e5;
-            --bg-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            --text-dark: #1f2937;
-            --text-light: #6b7280;
+            --primary: #4f46e5;
+            --primary-dark: #4338ca;
+            --primary-light: #eef2ff;
+            --bg-main: #f8fafc;
+            --chat-bg: #efeae2;
+            --text-dark: #0f172a;
+            --text-muted: #64748b;
             --white: #ffffff;
+            --border: #e2e8f0;
         }
 
-        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
-        body { background-color: #f3f4f6; color: var(--text-dark); min-height: 100vh; }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-dark);
+            height: 100dvh;
+            overflow-x: hidden;
+        }
+
         .hidden { display: none !important; }
 
-        /* Landing Page Styling */
-        .navbar { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 5%; background: var(--white); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); position: sticky; top: 0; z-index: 100; }
-        .logo { font-size: 1.8rem; font-weight: 800; color: var(--primary-color); }
-        .nav-links button { margin-left: 1rem; padding: 0.6rem 1.5rem; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; transition: all 0.3s ease; }
-        .login-btn { background-color: transparent; color: var(--primary-color); border: 2px solid var(--primary-color); }
-        .login-btn:hover { background-color: var(--primary-color); color: var(--white); }
-        .signup-btn { background-color: var(--primary-color); color: var(--white); }
-        .signup-btn:hover { background-color: var(--primary-hover); }
+        /* --- LANDING PAGE --- */
+        #landing-page {
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            background: radial-gradient(circle at top right, #eef2ff 0%, #ffffff 60%);
+        }
 
-        .hero { text-align: center; padding: 8rem 2rem; background: var(--bg-gradient); color: var(--white); clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%); }
-        .hero h1 { font-size: 3.5rem; margin-bottom: 1.5rem; font-weight: 900; }
-        .hero p { font-size: 1.3rem; margin-bottom: 2.5rem; opacity: 0.9; max-width: 700px; margin-left: auto; margin-right: auto; }
-        .hero button { padding: 1.2rem 3rem; font-size: 1.2rem; border: none; border-radius: 50px; background: var(--white); color: var(--primary-color); cursor: pointer; font-weight: bold; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2); transition: transform 0.2s; }
-        .hero button:hover { transform: translateY(-3px); }
+        .navbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem 5%;
+            background: rgba(255, 255, 255, 0.85);
+            backdrop-filter: blur(12px);
+            border-bottom: 1px solid var(--border);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            gap: 10px;
+        }
 
-        /* Auth Page Styling */
-        .auth-wrapper { display: flex; justify-content: center; align-items: center; min-height: 80vh; padding: 1rem; }
-        .auth-card { width: 100%; max-width: 420px; padding: 2.5rem; background: var(--white); border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
-        .auth-card h2 { text-align: center; margin-bottom: 2rem; color: var(--text-dark); font-size: 1.8rem; }
-        .form-group { margin-bottom: 1.5rem; }
-        .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 500; font-size: 0.9rem; }
-        .form-group input { width: 100%; padding: 0.9rem; border: 1px solid #d1d5db; border-radius: 8px; outline: none; transition: border-color 0.2s; }
-        .form-group input:focus { border-color: var(--primary-color); ring: 2px solid var(--primary-color); }
-        .auth-card button[type="submit"] { width: 100%; padding: 1rem; background: var(--primary-color); color: var(--white); border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; transition: background 0.2s; }
-        .auth-card button[type="submit"]:hover { background: var(--primary-hover); }
-        .toggle-link { text-align: center; margin-top: 1.5rem; font-size: 0.9rem; }
-        .toggle-link a { color: var(--primary-color); text-decoration: none; font-weight: 600; }
-        .toggle-link a:hover { text-decoration: underline; }
+        .logo {
+            font-size: 1.35rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -0.5px;
+            white-space: nowrap;
+        }
 
-        /* Chat Page Styling */
-        .chat-layout { display: flex; flex-direction: column; height: 100vh; max-width: 1000px; margin: 0 auto; background: var(--white); box-shadow: 0 0 20px rgba(0,0,0,0.05); }
-        .chat-header { display: flex; justify-content: space-between; align-items: center; padding: 1rem 2rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; }
-        .user-info { font-weight: 600; color: #475569; display: flex; align-items: center; gap: 8px; }
-        .logout-btn { background: #ef4444; color: var(--white); border: none; padding: 0.6rem 1.2rem; border-radius: 6px; cursor: pointer; font-weight: 600; transition: background 0.2s; }
-        .logout-btn:hover { background: #dc2626; }
+        .nav-links {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
 
-        #message-container { flex: 1; padding: 2rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; background: #f8fafc; }
-        .message { max-width: 75%; padding: 1rem; border-radius: 16px; position: relative; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-        .other { align-self: flex-start; background: var(--white); border-top-left-radius: 2px; border: 1px solid #e2e8f0; }
-        .owner { align-self: flex-end; background: #e0e7ff; color: #312e81; border-top-right-radius: 2px; }
-        .msg-header { margin-bottom: 0.4rem; font-size: 0.8rem; font-weight: 600; color: #64748b; display: flex; justify-content: space-between; }
-        .msg-body { font-size: 1rem; line-height: 1.4; word-break: break-word; }
-        .msg-footer { display: flex; justify-content: flex-end; align-items: center; margin-top: 0.5rem; gap: 10px; }
-        .time { font-size: 0.75rem; color: #94a3b8; }
-        .delete-btn { background: #fee2e2; color: #991b1b; border: none; padding: 0.3rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.75rem; font-weight: 600; transition: all 0.2s; }
-        .delete-btn:hover { background: #fecaca; }
+        .nav-links button {
+            padding: 0.55rem 1rem;
+            border-radius: 10px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            white-space: nowrap;
+        }
 
-        .input-area { display: flex; padding: 1.5rem 2rem; background: var(--white); border-top: 1px solid #e2e8f0; gap: 1rem; }
-        #message-input { flex: 1; padding: 1rem 1.5rem; border: 1px solid #e2e8f0; border-radius: 50px; outline: none; font-size: 1rem; transition: border-color 0.2s; background: #f8fafc; }
-        #message-input:focus { border-color: var(--primary-color); background: var(--white); }
-        #send-btn { padding: 1rem 2rem; background: var(--primary-color); color: var(--white); border: none; border-radius: 50px; font-weight: bold; cursor: pointer; transition: transform 0.1s, background 0.2s; }
-        #send-btn:hover { background: var(--primary-hover); }
-        #send-btn:active { transform: scale(0.95); }
+        .login-btn {
+            background: transparent;
+            color: var(--text-dark);
+            border: 1px solid var(--border);
+        }
+
+        .login-btn:hover { background: #f1f5f9; }
+
+        .signup-btn {
+            background: var(--primary);
+            color: var(--white);
+            border: none;
+            box-shadow: 0 2px 8px rgba(79, 70, 229, 0.25);
+        }
+
+        .signup-btn:hover { background: var(--primary-dark); }
+
+        .hero {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 3rem 1.5rem;
+            max-width: 720px;
+            margin: 0 auto;
+        }
+
+        .badge-pill {
+            background: var(--primary-light);
+            color: var(--primary);
+            padding: 0.4rem 1rem;
+            border-radius: 50px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            border: 1px solid #c7d2fe;
+        }
+
+        .hero h1 {
+            font-size: clamp(2.25rem, 6vw, 3.75rem);
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -1px;
+            margin-bottom: 1.25rem;
+            color: var(--text-dark);
+        }
+
+        .hero h1 span {
+            background: linear-gradient(135deg, #4f46e5, #9333ea);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            font-size: 1.05rem;
+            line-height: 1.6;
+            color: var(--text-muted);
+            margin-bottom: 2.25rem;
+            max-width: 540px;
+        }
+
+        .cta-btn {
+            padding: 1rem 2.25rem;
+            font-size: 1rem;
+            font-weight: 600;
+            color: var(--white);
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            border: none;
+            border-radius: 14px;
+            cursor: pointer;
+            box-shadow: 0 10px 25px -5px rgba(79, 70, 229, 0.4);
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .cta-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 15px 30px -5px rgba(79, 70, 229, 0.5);
+        }
+
+        /* --- AUTH PAGE --- */
+        .auth-wrapper {
+            min-height: 100dvh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1.25rem;
+            background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+        }
+
+        .auth-card {
+            width: 100%;
+            max-width: 400px;
+            padding: 2.25rem 1.75rem;
+            background: var(--white);
+            border-radius: 20px;
+            box-shadow: 0 20px 40px -15px rgba(15, 23, 42, 0.08);
+            border: 1px solid var(--border);
+        }
+
+        .auth-card h2 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            text-align: center;
+            margin-bottom: 0.4rem;
+        }
+
+        .auth-subtitle {
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 0.875rem;
+            margin-bottom: 1.75rem;
+        }
+
+        .form-group { margin-bottom: 1.2rem; }
+        .form-group label {
+            display: block;
+            font-size: 0.85rem;
+            font-weight: 600;
+            margin-bottom: 0.45rem;
+            color: #334155;
+        }
+
+        .form-group input {
+            width: 100%;
+            padding: 0.85rem 1rem;
+            border: 1.5px solid var(--border);
+            border-radius: 12px;
+            font-size: 0.95rem;
+            outline: none;
+            transition: all 0.2s;
+            background: #f8fafc;
+        }
+
+        .form-group input:focus {
+            border-color: var(--primary);
+            background: var(--white);
+            box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1);
+        }
+
+        .auth-card button[type="submit"] {
+            width: 100%;
+            padding: 0.95rem;
+            margin-top: 0.5rem;
+            background: var(--primary);
+            color: var(--white);
+            border: none;
+            border-radius: 12px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .auth-card button[type="submit"]:hover { background: var(--primary-dark); }
+
+        .toggle-link {
+            text-align: center;
+            margin-top: 1.25rem;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        .toggle-link a {
+            color: var(--primary);
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        /* --- CHAT PAGE --- */
+        #chat-page {
+            height: 100dvh;
+            display: flex;
+            justify-content: center;
+            background: #e2e8f0;
+        }
+
+        .chat-layout {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            max-width: 850px;
+            height: 100dvh;
+            background: var(--white);
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.08);
+        }
+
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.85rem 1.25rem;
+            background: var(--white);
+            border-bottom: 1px solid var(--border);
+            gap: 12px;
+            z-index: 10;
+        }
+
+        .user-profile {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .avatar {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4f46e5, #7c3aed);
+            color: var(--white);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            font-size: 1rem;
+            flex-shrink: 0;
+        }
+
+        .user-details {
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+        }
+
+        .user-email {
+            font-size: 0.9rem;
+            font-weight: 600;
+            color: var(--text-dark);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .online-status {
+            font-size: 0.75rem;
+            color: #10b981;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .online-dot {
+            width: 7px;
+            height: 7px;
+            background: #10b981;
+            border-radius: 50%;
+        }
+
+        .logout-btn {
+            background: #fee2e2;
+            color: #dc2626;
+            border: none;
+            padding: 0.5rem 0.9rem;
+            border-radius: 8px;
+            font-size: 0.825rem;
+            font-weight: 600;
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.2s;
+        }
+
+        .logout-btn:hover { background: #fecaca; }
+
+        #message-container {
+            flex: 1;
+            padding: 1.25rem;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 0.75rem;
+            background-color: #f1f5f9;
+            background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .empty-chat {
+            margin: auto;
+            background: rgba(255, 255, 255, 0.8);
+            padding: 0.75rem 1.25rem;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            color: var(--text-muted);
+        }
+
+        .message-wrapper {
+            display: flex;
+            width: 100%;
+        }
+
+        .message-wrapper.mine { justify-content: flex-end; }
+        .message-wrapper.theirs { justify-content: flex-start; }
+
+        .message-bubble {
+            max-width: 80%;
+            padding: 0.7rem 0.95rem;
+            border-radius: 16px;
+            position: relative;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+        }
+
+        .mine .message-bubble {
+            background: linear-gradient(135deg, #4f46e5, #6366f1);
+            color: var(--white);
+            border-bottom-right-radius: 4px;
+        }
+
+        .theirs .message-bubble {
+            background: var(--white);
+            color: var(--text-dark);
+            border-bottom-left-radius: 4px;
+            border: 1px solid var(--border);
+        }
+
+        .sender-name {
+            font-size: 0.75rem;
+            font-weight: 700;
+            color: var(--primary);
+            margin-bottom: 0.25rem;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .admin-badge {
+            background: #fef3c7;
+            color: #d97706;
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 0.65rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .msg-text {
+            font-size: 0.95rem;
+            line-height: 1.45;
+            word-wrap: break-word;
+        }
+
+        .msg-meta {
+            display: flex;
+            justify-content: flex-end;
+            align-items: center;
+            gap: 8px;
+            margin-top: 0.3rem;
+        }
+
+        .time {
+            font-size: 0.68rem;
+            opacity: 0.75;
+        }
+
+        .delete-btn {
+            background: transparent;
+            border: none;
+            cursor: pointer;
+            font-size: 0.8rem;
+            opacity: 0.8;
+            padding: 2px;
+            transition: transform 0.15s;
+        }
+
+        .delete-btn:hover { transform: scale(1.2); opacity: 1; }
+
+        .input-area {
+            display: flex;
+            align-items: center;
+            padding: 0.75rem 1rem;
+            background: var(--white);
+            border-top: 1px solid var(--border);
+            gap: 0.65rem;
+        }
+
+        #message-input {
+            flex: 1;
+            padding: 0.8rem 1.15rem;
+            border: 1.5px solid var(--border);
+            border-radius: 24px;
+            outline: none;
+            font-size: 0.95rem;
+            background: #f8fafc;
+            transition: border-color 0.2s;
+        }
+
+        #message-input:focus {
+            border-color: var(--primary);
+            background: var(--white);
+        }
+
+        #send-btn {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: var(--primary);
+            color: var(--white);
+            border: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            flex-shrink: 0;
+            box-shadow: 0 4px 10px rgba(79, 70, 229, 0.3);
+            transition: transform 0.15s, background 0.2s;
+        }
+
+        #send-btn:hover { background: var(--primary-dark); }
+        #send-btn:active { transform: scale(0.92); }
     </style>
 </head>
 <body>
@@ -215,13 +656,14 @@
             <div class="logo">ConnectSphere</div>
             <div class="nav-links">
                 <button class="login-btn" onclick="showAuthPage(true)">Login</button>
-                <button class="signup-btn" onclick="showAuthPage(false)">Create Account</button>
+                <button class="signup-btn" onclick="showAuthPage(false)">Sign Up</button>
             </div>
         </nav>
         <header class="hero">
-            <h1>Connect Without Limits</h1>
-            <p>Experience seamless real-time messaging in a secure environment designed for community interaction.</p>
-            <button onclick="showAuthPage(true)">Get Started Now</button>
+            <div class="badge-pill">✨ Real-Time Community Chat</div>
+            <h1>Connect <span>Without Limits</span></h1>
+            <p>Experience seamless, instant messaging in a clean and secure space built for effortless conversations.</p>
+            <button class="cta-btn" onclick="showAuthPage(true)">Get Started Now →</button>
         </header>
     </div>
 
@@ -229,7 +671,8 @@
     <div id="auth-page" class="hidden">
         <div class="auth-wrapper">
             <div class="auth-card">
-                <h2 id="auth-title">Welcome</h2>
+                <h2 id="auth-title">Welcome Back</h2>
+                <p class="auth-subtitle" id="auth-subtitle">Sign in to continue to ConnectSphere</p>
                 <form id="auth-form">
                     <div class="form-group">
                         <label>Email Address</label>
@@ -239,10 +682,12 @@
                         <label>Password</label>
                         <input type="password" id="password" required placeholder="••••••••">
                     </div>
-                    <button type="submit" id="auth-submit-btn">Submit</button>
+                    <button type="submit" id="auth-submit-btn">Sign In</button>
                 </form>
                 <div class="toggle-link" id="toggle-auth-mode"></div>
-                <div class="toggle-link" style="margin-top: 10px;"><a href="#" onclick="event.preventDefault(); showLandingPage();">← Back to Home</a></div>
+                <div class="toggle-link" style="margin-top: 12px;">
+                    <a href="#" onclick="event.preventDefault(); showLandingPage();" style="color: var(--text-muted); font-weight: 500;">← Back to Home</a>
+                </div>
             </div>
         </div>
     </div>
@@ -251,13 +696,24 @@
     <div id="chat-page" class="hidden">
         <div class="chat-layout">
             <div class="chat-header">
-                <div class="user-info">Logged in as: <span id="user-email-display" style="color: var(--primary-color);"></span></div>
+                <div class="user-profile">
+                    <div class="avatar" id="user-avatar">U</div>
+                    <div class="user-details">
+                        <span class="user-email" id="user-email-display">user@example.com</span>
+                        <span class="online-status"><span class="online-dot"></span> Online</span>
+                    </div>
+                </div>
                 <button class="logout-btn" onclick="logout()">Logout</button>
             </div>
             <div id="message-container"></div>
             <div class="input-area">
-                <input type="text" id="message-input" placeholder="Type your message here...">
-                <button id="send-btn">Send</button>
+                <input type="text" id="message-input" placeholder="Message..." autocomplete="off">
+                <button id="send-btn" aria-label="Send">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                </button>
             </div>
         </div>
     </div>
